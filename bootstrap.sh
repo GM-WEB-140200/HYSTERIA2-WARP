@@ -19,7 +19,7 @@ curl -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 180 \
   -o "$TMP/hy2-warp-manager.sh"
 
 size="$(wc -c < "$TMP/hy2-warp-manager.sh" | tr -d '[:space:]')"
-actual="$({ printf 'blob %s\\0' "$size"; cat "$TMP/hy2-warp-manager.sh"; } | sha1sum | awk '{print $1}')"
+actual="$({ printf 'blob %s\0' "$size"; cat "$TMP/hy2-warp-manager.sh"; } | sha1sum | awk '{print $1}')"
 
 if [[ "$actual" != "$MANAGER_BLOB" ]]; then
   echo "[ERROR] GitHub API вернул не ту версию менеджера; запуск отменён." >&2
