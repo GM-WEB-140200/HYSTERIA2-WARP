@@ -366,7 +366,7 @@ EOF
     while IFS=$'\t' read -r username password warp; do
       [[ -n "$username" ]] || continue
       printf '    %s: "%s"\n' "$username" "$password"
-      [[ "$warp" == "1" ]] && warp_users+=("$username")
+      [[ "$warp" == "1" ]] && warp_users+=("${username,,}")
     done < "$USERS"
     cat <<'EOF'
 outbounds:
@@ -515,6 +515,8 @@ load_settings() {
 
 user_exists() { awk -F '\t' -v u="$1" '$1==u {found=1} END{exit !found}' "$USERS"; }
 
+user_exists_casefold() { awk -F '\t' -v u="$1" 'tolower($1)==tolower(u) {found=1} END{exit !found}' "$USERS"; }
+
 list_users() {
   local u p w
   printf '\n%-22s %s\n' 'ПОЛЬЗОВАТЕЛЬ' 'WARP'
@@ -529,7 +531,7 @@ add_user() {
   local u p
   read -r -p "Имя нового пользователя: " u
   validate_user "$u" || { warn "Неверное имя пользователя."; return 1; }
-  user_exists "$u" && { warn "Такой пользователь уже существует."; return 1; }
+  user_exists_casefold "$u" && { warn "Такой пользователь уже существует (имена пользователей не должны отличаться только регистром)."; return 1; }
   p="$(openssl rand -hex 18)"
   printf '%s\t%s\t0\n' "$u" "$p" >> "$USERS"
   if restart_hysteria_with_rollback; then
