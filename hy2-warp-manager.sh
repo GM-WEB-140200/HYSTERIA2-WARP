@@ -706,7 +706,17 @@ EOF
   done
 }
 
+ensure_interactive_terminal() {
+  # When install.sh is started with: curl ... | sudo bash,
+  # stdin is the curl pipe, not the user's terminal. Prompts must read from /dev/tty.
+  if [[ ! -t 0 ]]; then
+    [[ -r /dev/tty ]] || die "Нужен интерактивный SSH-терминал: /dev/tty недоступен."
+    exec </dev/tty
+  fi
+}
+
 main() {
+  ensure_interactive_terminal
   need_root
   case "${1:-}" in
     install) install_all ;;
