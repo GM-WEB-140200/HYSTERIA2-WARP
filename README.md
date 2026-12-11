@@ -5,7 +5,7 @@
 ## Установка одной командой
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/GM-WEB-140200/HYSTERIA2-WARP/main/install.sh | sudo bash
+curl -fsSL -H 'Accept: application/vnd.github.raw' 'https://api.github.com/repos/GM-WEB-140200/HYSTERIA2-WARP/contents/bootstrap.sh?ref=main' | sudo bash
 ```
 
 Установщик скачивает основной скрипт, проверяет Git blob ID и Bash-синтаксис, затем запускает установку. Далее скрипт запросит домен, указывающий на IP этого VPS, и email для Let's Encrypt.
