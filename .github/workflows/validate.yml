@@ -66,7 +66,7 @@ jobs:
           EMAIL="test@example.com"
           HY2_PORT="443"
           USERS="$work/users.tsv"
-          printf 'RIXXX1\\tsecret\\t1\\n' > "$USERS"
+          printf 'RIXXX1\tsecret\t1\n' > "$USERS"
           build_hysteria_config "$work/hysteria.yaml"
           grep -Fq 'RIXXX1: "secret"' "$work/hysteria.yaml"
           grep -Fq 'match: auth.id in ["RIXXX1"]' "$work/hysteria.yaml"
