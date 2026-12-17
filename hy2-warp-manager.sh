@@ -20,7 +20,7 @@ HY2_PORT="443"
 SOCKS_PORT="10808"
 DOMAIN=""
 EMAIL=""
-R2_PUBLIC_BASE_URL="${HY2_WARP_R2_PUBLIC_BASE_URL:-}"
+
 
 log()  { printf '\n[+] %s\n' "$*"; }
 warn() { printf '\n[!] %s\n' "$*" >&2; }
@@ -85,49 +85,13 @@ download_verified_release_asset() {
   fi
 }
 
-download_from_r2() {
-  # args: asset-name destination; the public manifest supplies the pinned SHA-256
-  local asset="$1" destination="$2" base manifest digest expected actual
-  base="${HY2_WARP_R2_PUBLIC_BASE_URL:-$R2_PUBLIC_BASE_URL}"
-  [[ -n "$base" ]] || return 1
-  base="${base%/}"
-
-  log "Пробую независимое зеркало Cloudflare R2"
-  manifest="$(curl -4 -fsS --retry 2 --retry-all-errors --retry-delay 2 \
-    --retry-max-time 60 --connect-timeout 10 --max-time 45 \
-    "$base/current/manifest.json")" || return 1
-
-  digest="$(jq -er --arg n "$asset" '.assets[$n].sha256' <<<"$manifest")" || return 1
-  [[ "$digest" =~ ^[a-fA-F0-9]{64}$ ]] || {
-    err "В R2-манифесте нет корректной SHA-256 для $asset."
-    return 1
-  }
-
-  expected="$digest"
-  rm -f "$destination"
-  curl -4 -fL --retry 2 --retry-all-errors --retry-delay 2 \
-    --retry-max-time 120 --connect-timeout 10 --max-time 180 \
-    "$base/current/$asset" -o "$destination" || {
-      rm -f "$destination"
-      return 1
-    }
-
-  actual="$(sha256sum "$destination" | awk '{print $1}')"
-  if [[ "$actual" != "$expected" ]]; then
-    err "SHA-256 R2-файла $asset не совпала; файл удалён."
-    rm -f "$destination"
-    return 1
-  fi
-  log "Файл $asset получен из Cloudflare R2 и прошёл SHA-256."
-}
-
 fetch_latest_asset() {
   # args: official-repo asset-name destination
   local repo="$1" asset="$2" destination="$3" release release_list mirror_repo
 
   log "Пробую официальный источник: ${repo}"
-  if release="$(curl -4 -fsS --retry 2 --retry-all-errors --retry-delay 2 --retry-max-time 180 \
-      --connect-timeout 12 --max-time 90 \
+  if release="$(curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
+      --connect-timeout 30 --max-time 120 \
       "https://api.github.com/repos/${repo}/releases/latest")"; then
     if download_verified_release_asset "$release" "$asset" "$destination"; then
       log "Официальный файл ${asset} загружен и проверен."
@@ -135,24 +99,19 @@ fetch_latest_asset() {
     fi
     warn "Официальный архив ${asset} не скачался или не прошёл проверку."
   else
-    warn "Официальный API ${repo} недоступен; перехожу к резервным источникам."
+    warn "Не удалось получить метаданные официального релиза ${repo}."
   fi
-
-  if download_from_r2 "$asset" "$destination"; then
-    return 0
-  fi
-  warn "Cloudflare R2 не настроен, недоступен или файл не прошёл проверку."
 
   mirror_repo="${HY2_WARP_MIRROR_REPO:-GM-WEB-140200/HYSTERIA2-WARP}"
-  warn "Последняя попытка: GitHub Release проекта ${mirror_repo}"
-  release_list="$(curl -4 -fsS --retry 1 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
-    --connect-timeout 10 --max-time 45 \
+  warn "Переключаюсь на резервный GitHub Release проекта: ${mirror_repo}"
+  release_list="$(curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
+    --connect-timeout 30 --max-time 120 \
     "https://api.github.com/repos/${mirror_repo}/releases?per_page=100")" || {
-      err "Официальный источник и GitHub Release проекта недоступны; независимое зеркало тоже не сработало."
+      err "Не удалось получить резервные релизы ${mirror_repo}."
       return 1
     }
   release="$(jq -ce '[.[] | select((.tag_name // "") | startswith("mirror-"))] | first // empty' <<<"$release_list")" || {
-    err "В ${mirror_repo} ещё нет опубликованного резервного GitHub Release."
+    err "В ${mirror_repo} нет опубликованного резервного Release."
     return 1
   }
 
@@ -160,7 +119,7 @@ fetch_latest_asset() {
     err "Резервный GitHub-файл ${asset} отсутствует или не прошёл SHA-256."
     return 1
   }
-  log "Файл ${asset} получен из GitHub Release проекта и проверен."
+  log "Резервный файл ${asset} получен из GitHub Release и проверен."
 }
 
 install_binaries() {
