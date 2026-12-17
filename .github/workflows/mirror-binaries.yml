@@ -2,14 +2,6 @@ name: Mirror Hysteria and Xray binaries
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "hy2-warp-manager.sh"
-      - "bootstrap.sh"
-      - "install.sh"
-      - "README.md"
-      - ".github/workflows/mirror-binaries.yml"
   schedule:
     - cron: "23 5 * * 1"
 
