@@ -54,22 +54,67 @@ install_packages() {
   apt-get install -y --no-install-recommends ca-certificates curl jq openssl wireguard-tools qrencode unzip coreutils iproute2
 }
 
-fetch_latest_asset() {
-  # args: repo asset-name destination
-  local repo="$1" asset="$2" destination="$3" release url digest expected actual
-  release="$(curl -fsS --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 120 "https://api.github.com/repos/${repo}/releases/latest")" || return 1
-  url="$(jq -er --arg n "$asset" '.assets[] | select(.name == $n) | .browser_download_url' <<<"$release" | head -n1)" || return 1
-  digest="$(jq -r --arg n "$asset" '.assets[] | select(.name == $n) | .digest // empty' <<<"$release" | head -n1)"
+download_verified_release_asset() {
+  # args: release-json asset-name destination
+  local release_json="$1" asset="$2" destination="$3"
+  local url digest expected actual
+
+  url="$(jq -er --arg n "$asset" '.assets[] | select(.name == $n) | .browser_download_url' <<<"$release_json" | head -n1)" || return 1
+  digest="$(jq -r --arg n "$asset" '.assets[] | select(.name == $n) | .digest // empty' <<<"$release_json" | head -n1)"
   [[ -n "$url" && "$url" != "null" ]] || return 1
-  curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 "$url" -o "$destination" || return 1
-  if [[ "$digest" == sha256:* ]]; then
-    expected="${digest#sha256:}"
-    actual="$(sha256sum "$destination" | awk '{print $1}')"
-    [[ "$actual" == "$expected" ]] || { err "SHA-256 не совпал для ${asset}."; return 1; }
-  else
-    warn "GitHub API не предоставил SHA-256 для ${asset}; загрузка не будет принята без отдельной проверки."
+
+  if [[ ! "$digest" =~ ^sha256:[a-fA-F0-9]{64}$ ]]; then
+    warn "Для ${asset} источник не предоставил корректную SHA-256."
     return 1
   fi
+
+  expected="${digest#sha256:}"
+  rm -f "$destination"
+  curl -4 -fL --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 900 \
+    --connect-timeout 30 --max-time 300 "$url" -o "$destination" || {
+      rm -f "$destination"
+      return 1
+    }
+
+  actual="$(sha256sum "$destination" | awk '{print $1}')"
+  if [[ "$actual" != "$expected" ]]; then
+    err "SHA-256 не совпал для ${asset}; файл удалён."
+    rm -f "$destination"
+    return 1
+  fi
+}
+
+fetch_latest_asset() {
+  # args: official-repo asset-name destination
+  local repo="$1" asset="$2" destination="$3" release mirror_repo
+
+  log "Пробую официальный источник: ${repo}"
+  if release="$(curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
+      --connect-timeout 30 --max-time 120 \
+      "https://api.github.com/repos/${repo}/releases/latest")"; then
+    if download_verified_release_asset "$release" "$asset" "$destination"; then
+      log "Официальный файл ${asset} загружен и проверен."
+      return 0
+    fi
+    warn "Официальный архив ${asset} не скачался или не прошёл проверку."
+  else
+    warn "Не удалось получить метаданные официального релиза ${repo}."
+  fi
+
+  mirror_repo="${HY2_WARP_MIRROR_REPO:-GM-WEB-140200/HYSTERIA2-WARP}"
+  warn "Переключаюсь на резервное зеркало: ${mirror_repo}"
+  release="$(curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
+    --connect-timeout 30 --max-time 120 \
+    "https://api.github.com/repos/${mirror_repo}/releases/latest")" || {
+      err "Не удалось получить резервный релиз ${mirror_repo}."
+      return 1
+    }
+
+  download_verified_release_asset "$release" "$asset" "$destination" || {
+    err "Резервный файл ${asset} отсутствует или не прошёл SHA-256."
+    return 1
+  }
+  log "Резервный файл ${asset} загружен и проверен."
 }
 
 install_binaries() {
