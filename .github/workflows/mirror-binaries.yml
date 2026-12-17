@@ -1,0 +1,127 @@
+name: Mirror Hysteria and Xray binaries
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: binary-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check installer shell syntax
+        uses: actions/checkout@v4
+
+      - name: Validate installer scripts
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          bash -n bootstrap.sh install.sh hy2-warp-manager.sh
+
+      - name: Download and verify official release binaries
+        id: mirror
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+
+          get_release() {
+            local repo="$1"
+            curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 \
+              --retry-max-time 600 --connect-timeout 30 --max-time 120 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$repo/releases/latest"
+          }
+
+          download_asset() {
+            local release_json="$1" asset_name="$2" output="$3"
+            local url digest expected actual
+
+            url="$(jq -er --arg n "$asset_name" \
+              '.assets[] | select(.name == $n) | .browser_download_url' \
+              <<<"$release_json" | head -n1)"
+            digest="$(jq -er --arg n "$asset_name" \
+              '.assets[] | select(.name == $n) | .digest' \
+              <<<"$release_json" | head -n1)"
+
+            [[ "$digest" =~ ^sha256:[a-fA-F0-9]{64}$ ]] || {
+              echo "Missing official SHA-256 for $asset_name" >&2
+              return 1
+            }
+
+            curl -4 -fL --retry 5 --retry-all-errors --retry-delay 3 \
+              --retry-max-time 900 --connect-timeout 30 --max-time 300 \
+              "$url" -o "$output"
+
+            expected="${digest#sha256:}"
+            actual="$(sha256sum "$output" | awk '{print $1}')"
+            [[ "$actual" == "$expected" ]] || {
+              echo "SHA-256 mismatch for $asset_name" >&2
+              return 1
+            }
+          }
+
+          hy2_release="$(get_release HyNetworks/hysteria)"
+          xray_release="$(get_release XTLS/Xray-core)"
+
+          hy2_tag="$(jq -er '.tag_name' <<<"$hy2_release")"
+          xray_tag="$(jq -er '.tag_name' <<<"$xray_release")"
+          hy2_version="${hy2_tag##*/}"
+          xray_version="${xray_tag##*/}"
+
+          for asset in hysteria-linux-amd64 hysteria-linux-arm64; do
+            download_asset "$hy2_release" "$asset" "$work/$asset"
+          done
+
+          for asset in Xray-linux-64.zip Xray-linux-arm64-v8a.zip; do
+            download_asset "$xray_release" "$asset" "$work/$asset"
+          done
+
+          (
+            cd "$work"
+            sha256sum hysteria-linux-amd64 hysteria-linux-arm64 \
+              Xray-linux-64.zip Xray-linux-arm64-v8a.zip > SHA256SUMS
+          )
+
+          cat > "$work/SOURCE_VERSIONS.txt" <<EOF
+          Hysteria: $hy2_tag
+          Xray-core: $xray_tag
+          Mirrored from official GitHub releases after SHA-256 verification.
+          EOF
+
+          tag="mirror-$hy2_version-$xray_version-$GITHUB_RUN_ID"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "hy2=$hy2_tag" >> "$GITHUB_OUTPUT"
+          echo "xray=$xray_tag" >> "$GITHUB_OUTPUT"
+
+          mkdir -p "$GITHUB_WORKSPACE/mirror-upload"
+          cp "$work"/* "$GITHUB_WORKSPACE/mirror-upload/"
+
+      - name: Publish verified fallback release in this repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          gh release create "${{ steps.mirror.outputs.tag }}" \
+            mirror-upload/hysteria-linux-amd64 \
+            mirror-upload/hysteria-linux-arm64 \
+            mirror-upload/Xray-linux-64.zip \
+            mirror-upload/Xray-linux-arm64-v8a.zip \
+            mirror-upload/SHA256SUMS \
+            mirror-upload/SOURCE_VERSIONS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Verified binary mirror: ${{ steps.mirror.outputs.hy2 }} + ${{ steps.mirror.outputs.xray }}" \
+            --notes "Automatically mirrored from official Hysteria and Xray-core releases. Each binary was verified against the official GitHub SHA-256 before upload."
