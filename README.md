@@ -43,6 +43,7 @@ sudo journalctl -u hy2-warp-xray.service -n 60 --no-pager
 
 - Hysteria 2 — входящий сервер на UDP/443.
 - Xray-core используется только как локальный WireGuard/WARP egress.
+- Endpoint WireGuard для WARP принудительно разрешается через IPv4 (`streamSettings.sockopt.domainStrategy=ForceIPv4`), чтобы VPS без IPv6-маршрута не отправлял handshake на недостижимый IPv6-адрес.
 - WARP SOCKS5 слушает только 127.0.0.1; системный WireGuard-интерфейс и TUN не создаются (noKernelTun=true).
 - Для каждого Hysteria-пользователя можно отдельно включить или выключить WARP.
 - Создание/удаление пользователей, список, ссылки и QR-коды.
