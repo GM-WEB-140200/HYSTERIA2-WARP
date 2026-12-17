@@ -2,6 +2,14 @@ name: Mirror Hysteria and Xray binaries
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "hy2-warp-manager.sh"
+      - "bootstrap.sh"
+      - "install.sh"
+      - "README.md"
+      - ".github/workflows/mirror-binaries.yml"
   schedule:
     - cron: "23 5 * * 1"
 
@@ -108,6 +116,94 @@ jobs:
 
           mkdir -p "$GITHUB_WORKSPACE/mirror-upload"
           cp "$work"/* "$GITHUB_WORKSPACE/mirror-upload/"
+
+
+      - name: Prepare Cloudflare R2 payload
+        shell: bash
+        env:
+          HY2_VERSION: ${{ steps.mirror.outputs.hy2 }}
+          XRAY_VERSION: ${{ steps.mirror.outputs.xray }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p r2-upload/current
+          cp mirror-upload/hysteria-linux-amd64 r2-upload/current/
+          cp mirror-upload/hysteria-linux-arm64 r2-upload/current/
+          cp mirror-upload/Xray-linux-64.zip r2-upload/current/
+          cp mirror-upload/Xray-linux-arm64-v8a.zip r2-upload/current/
+          cp mirror-upload/SHA256SUMS mirror-upload/SOURCE_VERSIONS.txt r2-upload/current/
+          cp bootstrap.sh install.sh hy2-warp-manager.sh README.md r2-upload/current/
+
+          hash_file() { sha256sum "$1" | awk '{print $1}'; }
+
+          jq -n \
+            --arg hysteria_version "$HY2_VERSION" \
+            --arg xray_version "$XRAY_VERSION" \
+            --arg hy2_amd64 "$(hash_file r2-upload/current/hysteria-linux-amd64)" \
+            --arg hy2_arm64 "$(hash_file r2-upload/current/hysteria-linux-arm64)" \
+            --arg xray_amd64 "$(hash_file r2-upload/current/Xray-linux-64.zip)" \
+            --arg xray_arm64 "$(hash_file r2-upload/current/Xray-linux-arm64-v8a.zip)" \
+            --arg bootstrap "$(hash_file r2-upload/current/bootstrap.sh)" \
+            --arg installer "$(hash_file r2-upload/current/install.sh)" \
+            --arg manager "$(hash_file r2-upload/current/hy2-warp-manager.sh)" \
+            '{
+              schema: 1,
+              hysteria_version: $hysteria_version,
+              xray_version: $xray_version,
+              assets: {
+                "hysteria-linux-amd64": {sha256:$hy2_amd64},
+                "hysteria-linux-arm64": {sha256:$hy2_arm64},
+                "Xray-linux-64.zip": {sha256:$xray_amd64},
+                "Xray-linux-arm64-v8a.zip": {sha256:$xray_arm64}
+              },
+              scripts: {
+                "bootstrap.sh": {sha256:$bootstrap},
+                "install.sh": {sha256:$installer},
+                "hy2-warp-manager.sh": {sha256:$manager}
+              }
+            }' > r2-upload/current/manifest.json
+
+      - name: Upload independent public mirror to Cloudflare R2
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          if [[ -z "$R2_ACCOUNT_ID" || -z "$R2_BUCKET" || -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" || -z "$R2_PUBLIC_BASE_URL" ]]; then
+            echo "::notice::Cloudflare R2 is not configured yet. GitHub Release mirror was published; external mirror upload skipped."
+            exit 0
+          fi
+
+          if ! command -v aws >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y awscli
+          fi
+
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION=auto
+          export AWS_EC2_METADATA_DISABLED=true
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          bucket_url="s3://${R2_BUCKET}/current"
+
+          # Upload data files first and the manifest last, so clients never see a
+          # new manifest pointing to assets that are not uploaded yet.
+          aws s3 cp r2-upload/current/ "$bucket_url/" --recursive \
+            --exclude "manifest.json" --endpoint-url "$endpoint" --region auto \
+            --cache-control "public, max-age=300"
+          aws s3 cp r2-upload/current/manifest.json "$bucket_url/manifest.json" \
+            --endpoint-url "$endpoint" --region auto \
+            --content-type "application/json" --cache-control "public, max-age=300"
+
+          public_base="${R2_PUBLIC_BASE_URL%/}"
+          curl -4 -fsS --retry 3 --retry-all-errors --retry-delay 2 \
+            --connect-timeout 10 --max-time 60 \
+            "$public_base/current/manifest.json" -o /tmp/r2-manifest-check.json
+          cmp r2-upload/current/manifest.json /tmp/r2-manifest-check.json
+          echo "Cloudflare R2 public mirror upload and manifest check succeeded."
 
       - name: Publish verified fallback release in this repository
         shell: bash
