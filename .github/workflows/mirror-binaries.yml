@@ -101,7 +101,7 @@ jobs:
           Mirrored from official GitHub releases after SHA-256 verification.
           EOF
 
-          tag="mirror-$hy2_version-$xray_version-$GITHUB_RUN_ID"
+          tag="mirror-$hy2_version-$xray_version"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "hy2=$hy2_tag" >> "$GITHUB_OUTPUT"
           echo "xray=$xray_tag" >> "$GITHUB_OUTPUT"
@@ -115,13 +115,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          gh release create "${{ steps.mirror.outputs.tag }}" \
-            mirror-upload/hysteria-linux-amd64 \
-            mirror-upload/hysteria-linux-arm64 \
-            mirror-upload/Xray-linux-64.zip \
-            mirror-upload/Xray-linux-arm64-v8a.zip \
-            mirror-upload/SHA256SUMS \
-            mirror-upload/SOURCE_VERSIONS.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Verified binary mirror: ${{ steps.mirror.outputs.hy2 }} + ${{ steps.mirror.outputs.xray }}" \
-            --notes "Automatically mirrored from official Hysteria and Xray-core releases. Each binary was verified against the official GitHub SHA-256 before upload."
+          tag="${{ steps.mirror.outputs.tag }}"
+          assets=(
+            mirror-upload/hysteria-linux-amd64
+            mirror-upload/hysteria-linux-arm64
+            mirror-upload/Xray-linux-64.zip
+            mirror-upload/Xray-linux-arm64-v8a.zip
+            mirror-upload/SHA256SUMS
+            mirror-upload/SOURCE_VERSIONS.txt
+          )
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Mirror $tag already exists; refreshing its assets without creating duplicate releases."
+            gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Verified binary mirror: ${{ steps.mirror.outputs.hy2 }} + ${{ steps.mirror.outputs.xray }}" \
+              --notes "Automatically mirrored from official Hysteria and Xray-core releases. Each binary was verified against the official GitHub SHA-256 before upload."
+          fi
