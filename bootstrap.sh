@@ -8,7 +8,7 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
 fi
 
 API="https://api.github.com/repos/GM-WEB-140200/HYSTERIA2-WARP/contents"
-MANAGER_BLOB="dd91055a7af77ca77e2e38583532336710611ea5"
+MANAGER_BLOB="ad357c34d61cccaa6e984cb73e4f7f9fca8bea47"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
