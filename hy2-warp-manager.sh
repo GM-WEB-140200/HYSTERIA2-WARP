@@ -203,6 +203,9 @@ build_xray_config() {
       inbounds: [{listen: "127.0.0.1", port: $port, protocol: "socks", settings: {auth: "noauth", udp: true}}],
       outbounds: [{
         protocol: "wireguard",
+        streamSettings: {
+          sockopt: {domainStrategy: "ForceIPv4"}
+        },
         settings: {
           secretKey: $sk,
           address: $addr,
@@ -316,9 +319,67 @@ PY
   chmod 600 "$destination"
 }
 
+recover_saved_warp_registration() {
+  local tmp
+  [[ ! -s "$PROFILE" ]] || { warn "WARP-профиль уже установлен. Для замены используй повторную регистрацию."; return 1; }
+  [[ -s "$STATE/warp-response.json" ]] || {
+    warn "Сохранённый ответ регистрации не найден. Нужна первичная регистрация."
+    return 1
+  }
+
+  tmp="$(mktemp -d "$STATE/warp-recover.XXXXXX")"
+  cp "$STATE/warp-response.json" "$tmp/response.json"
+  if ! jq -e '.private_key and .id and .token and .config.client_id and (.config.peers | length > 0)' "$tmp/response.json" >/dev/null; then
+    err "Сохранённый ответ не содержит полного ключевого материала. Повторную регистрацию пока не запускаю."
+    rm -rf "$tmp"
+    return 1
+  fi
+
+  log "Повторно использую уже полученную регистрацию Cloudflare; новое устройство не создаётся."
+  if ! make_warp_profile "$tmp/profile.json" < "$tmp/response.json"; then
+    err "Не удалось восстановить профиль из сохранённого ответа."
+    rm -rf "$tmp"
+    return 1
+  fi
+
+  log "Проверка WARP с принудительным IPv4"
+  if ! test_profile_on_temp_port "$tmp/profile.json"; then
+    err "Тестовый WARP-туннель пока не прошёл. Новую регистрацию не создавал."
+    warn "Диагностика: $STATE/test-xray.log"
+    rm -rf "$tmp"
+    return 1
+  fi
+
+  cp "$tmp/profile.json" "$PROFILE"
+  build_xray_config "$PROFILE" "$XRAY_CONFIG" "$SOCKS_PORT" || {
+    rm -f "$PROFILE" "$XRAY_CONFIG"
+    rm -rf "$tmp"
+    return 1
+  }
+
+  systemctl enable "$XRAY_UNIT" >/dev/null 2>&1 || true
+  systemctl restart "$XRAY_UNIT" || true
+  sleep 2
+  if ! systemctl is-active --quiet "$XRAY_UNIT" || ! probe_warp_proxy "$SOCKS_PORT" >/dev/null; then
+    err "Профиль восстановлен, но служба не прошла итоговую проверку. Удаляю только непроверенную локальную активацию."
+    systemctl disable --now "$XRAY_UNIT" >/dev/null 2>&1 || true
+    rm -f "$PROFILE" "$XRAY_CONFIG"
+    rm -rf "$tmp"
+    return 1
+  fi
+
+  rm -rf "$tmp"
+  log "Сохранённая регистрация WARP восстановлена и проверена через IPv4."
+}
+
 register_warp() {
   local mode="${1:-first}" old_present=0 tmp resp private public tos payload code
   [[ -s "$PROFILE" ]] && old_present=1
+  if [[ "$mode" == "first" && "$old_present" -eq 0 && -s "$STATE/warp-response.json" ]]; then
+    warn "Найдена сохранённая регистрация после предыдущей неудачной проверки. Повторно использую её вместо создания нового устройства."
+    recover_saved_warp_registration
+    return $?
+  fi
   if [[ "$mode" == "first" && "$old_present" -eq 1 ]]; then
     warn "WARP-профиль уже существует. Для замены используй пункт повторной регистрации."
     return 1
