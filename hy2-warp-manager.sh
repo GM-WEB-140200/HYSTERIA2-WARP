@@ -477,7 +477,7 @@ EOF
     while IFS=$'\t' read -r username password warp; do
       [[ -n "$username" ]] || continue
       printf '    %s: "%s"\n' "$username" "$password"
-      [[ "$warp" == "1" ]] && warp_users+=("${username,,}")
+      [[ "$warp" == "1" ]] && warp_users+=("$username")
     done < "$USERS"
     cat <<'EOF'
 outbounds:
