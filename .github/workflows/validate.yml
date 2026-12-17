@@ -53,3 +53,21 @@ jobs:
           jq -e '.outbounds[0].protocol == "wireguard" and
                  .outbounds[0].streamSettings.sockopt.domainStrategy == "ForceIPv4" and
                  .outbounds[0].settings.noKernelTun == true' "$work/xray.json"
+
+      - name: Test case-sensitive WARP user ACL
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          source ./hy2-warp-manager.sh
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+
+          DOMAIN="vpn.example.com"
+          EMAIL="test@example.com"
+          HY2_PORT="443"
+          USERS="$work/users.tsv"
+          printf 'RIXXX1\\tsecret\\t1\\n' > "$USERS"
+          build_hysteria_config "$work/hysteria.yaml"
+          grep -Fq 'RIXXX1: "secret"' "$work/hysteria.yaml"
+          grep -Fq 'match: auth.id in ["RIXXX1"]' "$work/hysteria.yaml"
+          ! grep -Fq 'match: auth.id in ["rixxx1"]' "$work/hysteria.yaml"
