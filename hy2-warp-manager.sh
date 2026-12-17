@@ -548,6 +548,8 @@ EOF
 Description=Hysteria 2 server with per-user WARP routing
 After=network-online.target ${XRAY_UNIT}
 Wants=network-online.target
+StartLimitIntervalSec=10min
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -555,7 +557,7 @@ User=root
 WorkingDirectory=${ETC}
 ExecStart=${BIN}/hysteria server -c ${HY2_CONFIG}
 Restart=on-failure
-RestartSec=3
+RestartSec=30
 LimitNOFILE=1048576
 
 [Install]
