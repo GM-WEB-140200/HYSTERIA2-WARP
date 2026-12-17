@@ -57,11 +57,11 @@ install_packages() {
 fetch_latest_asset() {
   # args: repo asset-name destination
   local repo="$1" asset="$2" destination="$3" release url digest expected actual
-  release="$(curl -fsS --connect-timeout 10 --max-time 40 "https://api.github.com/repos/${repo}/releases/latest")" || return 1
+  release="$(curl -fsS --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 120 "https://api.github.com/repos/${repo}/releases/latest")" || return 1
   url="$(jq -er --arg n "$asset" '.assets[] | select(.name == $n) | .browser_download_url' <<<"$release" | head -n1)" || return 1
   digest="$(jq -r --arg n "$asset" '.assets[] | select(.name == $n) | .digest // empty' <<<"$release" | head -n1)"
   [[ -n "$url" && "$url" != "null" ]] || return 1
-  curl -fL --connect-timeout 10 --max-time 180 "$url" -o "$destination" || return 1
+  curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 --max-time 300 "$url" -o "$destination" || return 1
   if [[ "$digest" == sha256:* ]]; then
     expected="${digest#sha256:}"
     actual="$(sha256sum "$destination" | awk '{print $1}')"
