@@ -17,7 +17,7 @@ verify_manager() {
   local file="$1" size actual
   [[ -s "$file" ]] || return 1
   size="$(wc -c < "$file" | tr -d '[:space:]')"
-  actual="$({ printf 'blob %s\\0' "$size"; cat "$file"; } | sha1sum | awk '{print $1}')"
+  actual="$({ printf 'blob %s\0' "$size"; cat "$file"; } | sha1sum | awk '{print $1}')"
   [[ "$actual" == "$MANAGER_BLOB" ]]
 }
 
