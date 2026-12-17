@@ -67,47 +67,7 @@ sudo journalctl -u hy2-warp-xray.service -n 60 --no-pager
 
 **Первичная настройка зеркала:** открой GitHub → Actions → **Mirror Hysteria and Xray binaries** → **Run workflow**. После успешного запуска появится первый резервный Release. До появления первого такого Release резервный источник ещё не наполнен.
 
-Это зеркало защищает от проблем с конкретными upstream-репозиториями и их релизами, но не является независимым от GitHub: и основной, и резервный Release размещаются инфраструктурой GitHub. Для защиты от полной недоступности GitHub потребуется дополнительное зеркало на отдельном хранилище/CDN, например Cloudflare R2 или отдельном сервере.
-
-## Независимое зеркало Cloudflare R2 (на случай недоступности GitHub)
-
-В проекте предусмотрены два резервных уровня:
-
-1. GitHub Release проекта — защищает от недоступности официальных репозиториев Hysteria/Xray, но сам зависит от GitHub.
-2. Cloudflare R2 — отдельное объектное хранилище вне GitHub. Оно хранит бинарники, manifest с SHA-256 и копии bootstrap/installer/manager.
-
-Установщик проверяет источники в таком порядке: официальный релиз → Cloudflare R2 → резервный GitHub Release проекта. Для R2 SHA-256 берётся из `current/manifest.json`; при несовпадении файл удаляется и не запускается.
-
-### Однократная настройка Cloudflare R2
-
-1. Создай bucket, например `hy2-warp-mirror`, в Cloudflare Dashboard → R2.
-2. В Settings включи Public Development URL для тестового запуска. Для постоянного использования предпочтительнее подключить собственный домен в Cloudflare. Публичный `r2.dev` является development endpoint и имеет ограничения по частоте запросов.
-3. В Manage R2 API Tokens создай токен с Object Read & Write только для этого bucket.
-4. В GitHub открой Settings → Secrets and variables → Actions и создай Secrets:
-   - `R2_ACCOUNT_ID`
-   - `R2_BUCKET`
-   - `R2_ACCESS_KEY_ID`
-   - `R2_SECRET_ACCESS_KEY`
-5. Там же в Variables создай `R2_PUBLIC_BASE_URL` — публичный URL bucket без завершающего слеша, например `https://pub-....r2.dev`.
-6. Запусти Actions → Mirror Hysteria and Xray binaries → Run workflow. Успешный job опубликует объекты в `current/` и проверит публичное чтение manifest.
-
-Не вставляй Access Key ID или Secret Access Key в исходники, README, Issues или терминальные команды. Они должны находиться только в GitHub Actions Secrets.
-
-### Установка, когда GitHub полностью недоступен
-
-После настройки R2 можно запустить bootstrap непосредственно с независимого домена:
-
-```bash
-R2_PUBLIC_BASE_URL="https://pub-....r2.dev"
-curl -fsSL "$R2_PUBLIC_BASE_URL/current/manifest.json" -o /tmp/hy2-r2-manifest.json
-curl -fsSL "$R2_PUBLIC_BASE_URL/current/bootstrap.sh" -o /tmp/hy2-r2-bootstrap.sh
-EXPECTED="$(jq -er '.scripts["bootstrap.sh"].sha256' /tmp/hy2-r2-manifest.json)"
-ACTUAL="$(sha256sum /tmp/hy2-r2-bootstrap.sh | awk '{print $1}')"
-test "$EXPECTED" = "$ACTUAL" || { echo "Bootstrap SHA-256 mismatch" >&2; exit 1; }
-sudo env HY2_WARP_R2_PUBLIC_BASE_URL="$R2_PUBLIC_BASE_URL" bash /tmp/hy2-r2-bootstrap.sh
-```
-
-Подставь фактический Public URL из настроек своего bucket. Bootstrap скачает manager из R2 и сверит его Git blob SHA-1; бинарники будут проверены по SHA-256 из независимого manifest.
+Резервный Release защищает от проблем с официальными репозиториями Hysteria и Xray. Но он всё ещё размещён на GitHub. При полной недоступности GitHub резервная загрузка из этого хранилища тоже будет недоступна.
 
 ## Важно
 
