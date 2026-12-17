@@ -20,7 +20,7 @@ verify_manager() {
   file_size="$(wc -c < "$file" | tr -d '[:space:]')"
   actual="$(
     {
-      printf 'blob %s\\0' "$file_size"
+      printf 'blob %s\0' "$file_size"
       cat "$file"
     } | sha1sum | awk '{print $1}'
   )"
