@@ -8,42 +8,27 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
 fi
 
 API="https://api.github.com/repos/GM-WEB-140200/HYSTERIA2-WARP/contents"
-MANAGER_BLOB="26a4bca25622ab1435998e54cf821f09a8205cbe"
-R2_BASE="${HY2_WARP_R2_PUBLIC_BASE_URL:-}"
+MANAGER_BLOB="dd91055a7af77ca77e2e38583532336710611ea5"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-verify_manager() {
-  local file="$1" size actual
-  [[ -s "$file" ]] || return 1
-  size="$(wc -c < "$file" | tr -d '[:space:]')"
-  actual="$({ printf 'blob %s\0' "$size"; cat "$file"; } | sha1sum | awk '{print $1}')"
-  [[ "$actual" == "$MANAGER_BLOB" ]]
-}
+echo "[+] Получаю актуальный менеджер напрямую через GitHub API"
+curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 3 \
+  --retry-max-time 600 --connect-timeout 30 --max-time 180 \
+  -H 'Accept: application/vnd.github.raw' \
+  "$API/hy2-warp-manager.sh?ref=main" \
+  -o "$TMP/hy2-warp-manager.sh"
 
-echo "[+] Получаю менеджер из GitHub API"
-if ! curl -4 -fsSL --retry 2 --retry-all-errors --retry-delay 2 --connect-timeout 12 --max-time 90 \
-    -H 'Accept: application/vnd.github.raw' \
-    "$API/hy2-warp-manager.sh?ref=main" \
-    -o "$TMP/hy2-warp-manager.sh" || ! verify_manager "$TMP/hy2-warp-manager.sh"; then
-  echo "[!] GitHub недоступен или версия не совпала."
-  if [[ -z "$R2_BASE" ]]; then
-    echo "[ERROR] Для независимого резерва задай HY2_WARP_R2_PUBLIC_BASE_URL." >&2
-    exit 1
-  fi
-  echo "[+] Переключаюсь на bootstrap-зеркало Cloudflare R2"
-  curl -4 -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 120 \
-    "$R2_BASE/current/hy2-warp-manager.sh" \
-    -o "$TMP/hy2-warp-manager.sh" || {
-      echo "[ERROR] Не удалось получить менеджер из Cloudflare R2." >&2
-      exit 1
-    }
-  verify_manager "$TMP/hy2-warp-manager.sh" || {
-    echo "[ERROR] Резервный менеджер не совпал с закреплённым Git blob ID." >&2
-    exit 1
-  }
+size="$(wc -c < "$TMP/hy2-warp-manager.sh" | tr -d '[:space:]')"
+actual="$({ printf 'blob %s\0' "$size"; cat "$TMP/hy2-warp-manager.sh"; } | sha1sum | awk '{print $1}')"
+
+if [[ "$actual" != "$MANAGER_BLOB" ]]; then
+  echo "[ERROR] GitHub API вернул не ту версию менеджера; запуск отменён." >&2
+  echo "Ожидался Git Blob ID: $MANAGER_BLOB" >&2
+  echo "Получен:             $actual" >&2
+  exit 1
 fi
 
 bash -n "$TMP/hy2-warp-manager.sh"
-echo "[+] Целостность и Bash-синтаксис проверены"
+echo "[+] Целостность и синтаксис проверены"
 exec bash "$TMP/hy2-warp-manager.sh" install
