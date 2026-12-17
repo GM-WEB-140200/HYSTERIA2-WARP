@@ -99,8 +99,12 @@ sudo journalctl -u hy2-warp-xray.service -n 60 --no-pager
 
 ```bash
 R2_PUBLIC_BASE_URL="https://pub-....r2.dev"
-curl -fsSL "$R2_PUBLIC_BASE_URL/current/bootstrap.sh" |
-  sudo env HY2_WARP_R2_PUBLIC_BASE_URL="$R2_PUBLIC_BASE_URL" bash
+curl -fsSL "$R2_PUBLIC_BASE_URL/current/manifest.json" -o /tmp/hy2-r2-manifest.json
+curl -fsSL "$R2_PUBLIC_BASE_URL/current/bootstrap.sh" -o /tmp/hy2-r2-bootstrap.sh
+EXPECTED="$(jq -er '.scripts["bootstrap.sh"].sha256' /tmp/hy2-r2-manifest.json)"
+ACTUAL="$(sha256sum /tmp/hy2-r2-bootstrap.sh | awk '{print $1}')"
+test "$EXPECTED" = "$ACTUAL" || { echo "Bootstrap SHA-256 mismatch" >&2; exit 1; }
+sudo env HY2_WARP_R2_PUBLIC_BASE_URL="$R2_PUBLIC_BASE_URL" bash /tmp/hy2-r2-bootstrap.sh
 ```
 
 Подставь фактический Public URL из настроек своего bucket. Bootstrap скачает manager из R2 и сверит его Git blob SHA-1; бинарники будут проверены по SHA-256 из независимого manifest.
