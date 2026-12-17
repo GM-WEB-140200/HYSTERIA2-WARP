@@ -103,12 +103,16 @@ fetch_latest_asset() {
 
   mirror_repo="${HY2_WARP_MIRROR_REPO:-GM-WEB-140200/HYSTERIA2-WARP}"
   warn "Переключаюсь на резервное зеркало: ${mirror_repo}"
-  release="$(curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
+  release_list="$(curl -4 -fsS --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
     --connect-timeout 30 --max-time 120 \
-    "https://api.github.com/repos/${mirror_repo}/releases/latest")" || {
-      err "Не удалось получить резервный релиз ${mirror_repo}."
+    "https://api.github.com/repos/${mirror_repo}/releases?per_page=100")" || {
+      err "Не удалось получить список резервных релизов ${mirror_repo}."
       return 1
     }
+  release="$(jq -ce '[.[] | select((.tag_name // "") | startswith("mirror-"))] | first // empty' <<<"$release_list")" || {
+    err "В ${mirror_repo} ещё нет опубликованного релиза-зеркала. Один раз запусти GitHub Actions: Mirror Hysteria and Xray binaries."
+    return 1
+  }
 
   download_verified_release_asset "$release" "$asset" "$destination" || {
     err "Резервный файл ${asset} отсутствует или не прошёл SHA-256."
