@@ -8,7 +8,7 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
 fi
 
 RAW="https://raw.githubusercontent.com/GM-WEB-140200/HYSTERIA2-WARP/main"
-EXPECTED_GIT_BLOB_SHA1="be46ce36e1f69de3350e740fce040457f186c30c"
+EXPECTED_GIT_BLOB_SHA1="8754c0439cfdd1b4fc1f5ea83a8a9fc7d41b8157"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
