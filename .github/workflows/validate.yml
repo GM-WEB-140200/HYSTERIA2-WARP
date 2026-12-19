@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "hy2-warp-manager.sh"
+      - "hy2-warp-manager-v2.sh"
       - "bootstrap.sh"
       - "install.sh"
       - ".github/workflows/validate.yml"
@@ -29,13 +30,13 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          bash -n bootstrap.sh install.sh hy2-warp-manager.sh
+          bash -n bootstrap.sh install.sh hy2-warp-manager.sh hy2-warp-manager-v2.sh
 
       - name: Test generated Xray WireGuard config
         shell: bash
         run: |
           set -Eeuo pipefail
-          source ./hy2-warp-manager.sh
+          source ./hy2-warp-manager-v2.sh
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
 
@@ -58,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          source ./hy2-warp-manager.sh
+          source ./hy2-warp-manager-v2.sh
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
 
