@@ -25,7 +25,7 @@ sudo bash hy2-warp-manager-v2.sh install
 curl -fsSL 'https://raw.githubusercontent.com/GM-WEB-140200/HYSTERIA2-WARP/main/hy2-warp-manager-v2.sh' | sudo bash -s -- install
 ```
 
-Установщик скачивает основной скрипт, проверяет Git blob ID и Bash-синтаксис, затем запускает установку. Далее скрипт запросит домен, указывающий на IP этого VPS, и email для Let's Encrypt.
+Скрипт рассчитан на чистый Ubuntu 24.04, устанавливает Hysteria 2 и Xray-core и сверяет SHA-256 загруженных бинарников. Затем он запросит домен, указывающий на IP этого VPS, и email для Let's Encrypt.
 
 Установщик требует интерактивный SSH-терминал. При запуске через `curl | sudo bash` вопросы установки и последующее меню читают ввод непосредственно из `/dev/tty`, а не из потока загрузки скрипта.
 
