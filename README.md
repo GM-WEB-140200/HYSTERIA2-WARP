@@ -1,5 +1,22 @@
 # Hysteria 2 + WARP terminal manager
 
+## Рекомендуемый скрипт для чистого VPS
+
+Используй исправленный `hy2-warp-manager-v2.sh`. Он сохраняет проверенный прямой способ регистрации WARP через Cloudflare API и включает автозапуск Xray/WARP после успешной проверки.
+
+```bash
+curl -fL 'https://raw.githubusercontent.com/GM-WEB-140200/HYSTERIA2-WARP/main/hy2-warp-manager-v2.sh' -o hy2-warp-manager-v2.sh
+sudo bash hy2-warp-manager-v2.sh install
+```
+
+Во время установки понадобятся домен с DNS A-записью на IPv4 этого VPS и email для Let's Encrypt. Проверь доступность входящих TCP/80 и UDP/443. После установки в меню:
+1. Выбери пункт **7** — зарегистрировать WARP и проверить реальный выход (`warp=on`).
+2. Выбери пункт **4** — включить WARP нужному пользователю.
+3. Выбери пункт **6** — получить Hysteria2-ссылку и QR-код.
+
+Не включай WARP пользователю, пока проверка не показала `warp=on`.
+
+
 Небольшой Bash-менеджер без веб-панели. Цель — чистый Ubuntu 24.04 VPS.
 
 ## Установка одной командой
