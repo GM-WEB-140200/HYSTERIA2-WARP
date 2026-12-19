@@ -22,7 +22,7 @@ sudo bash hy2-warp-manager-v2.sh install
 ## Установка одной командой
 
 ```bash
-curl -fsSL -H 'Accept: application/vnd.github.raw' 'https://api.github.com/repos/GM-WEB-140200/HYSTERIA2-WARP/contents/bootstrap.sh?ref=main' | sudo bash
+curl -fsSL 'https://raw.githubusercontent.com/GM-WEB-140200/HYSTERIA2-WARP/main/hy2-warp-manager-v2.sh' | sudo bash -s -- install
 ```
 
 Установщик скачивает основной скрипт, проверяет Git blob ID и Bash-синтаксис, затем запускает установку. Далее скрипт запросит домен, указывающий на IP этого VPS, и email для Let's Encrypt.
@@ -93,4 +93,4 @@ sudo journalctl -u hy2-warp-xray.service -n 60 --no-pager
 
 Перед использованием — только новый чистый VPS. Не запускайте на уже работающем сервере с другими прокси-службами. Установщик не подключается к VPS самостоятельно и ничего не меняет удалённо.
 
-Основной скрипт: [hy2-warp-manager.sh](hy2-warp-manager.sh).
+Старая версия: [hy2-warp-manager.sh](hy2-warp-manager.sh). Рекомендуемый скрипт: [hy2-warp-manager-v2.sh](hy2-warp-manager-v2.sh).
